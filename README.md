@@ -18,9 +18,13 @@ curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/install.sh | bash
 curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash
 ```
 
-Menú interactivo (o flags `--all`, `--only-vpn`, `--only-apps`, `--skip-vpn`, `--no-sessions`, `--skip-verify`):
+Menú interactivo (o flags `--all`, `--only-vpn`, `--only-apps`, `--pos-2apps`, `--skip-vpn`, `--ip <IP>`, `--no-sessions`, `--skip-verify`):
 1. **Todo completo** (`--all`): Apps POS + `v2ray/x-ui` + NPM + `stunnel`/`ws-epro`/`dropbear` + `qwen-cultura`.
 2. **Solo VPN** (`--only-vpn`): restaura rápido `x-ui/v2ray` con `x-ui.db` y usuario VPN actual intacto corriendo + NPM + `stunnel@8080/8443` + `ws-epro` + `dropbear`.
 3. **Solo Apps POS** (`--only-apps`): `tenampa`, `jmbar`, `tenampa-club`, NPM, `loyalty.sqlite` y `qwen-cultura` sin tocar `x-ui`.
+4. **Solo 2 Apps POS** (`--pos-2apps`): despliega únicamente `bar50` (`tenampa`) y `jmbar` con Nginx directo (sin `tenampa-club` ni VPN). Ejemplo directo:
+   ```bash
+   curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash -s -- --pos-2apps
+   ```
 
 > **Seguridad:** Este repositorio es público y no contiene credenciales, tokens, IPs ni perfiles privados.

@@ -9,29 +9,39 @@ VPS_REPO="https://github.com/nube50/cultura-respaldo.git"
 VPS_DIR="/root/cultura-respaldo"
 MODE_FLAG=""
 SKIP_VERIFY=0
+NEW_IP=""
 EXTRA_ARGS=()
 
-for arg in "$@"; do
-  case "$arg" in
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     --all)         MODE_FLAG="--all" ;;
     --only-vpn)    MODE_FLAG="--only-vpn" ;;
     --only-apps)   MODE_FLAG="--only-apps" ;;
+    --pos-2apps)   MODE_FLAG="--pos-2apps" ;;
     --skip-vpn)    MODE_FLAG="--skip-vpn" ;;
+    --ip)
+      [ "$#" -ge 2 ] || { echo "[ini-vps-eco][ERROR] Falta valor para --ip" >&2; exit 1; }
+      NEW_IP="$2"
+      shift
+      ;;
     --no-sessions) EXTRA_ARGS+=("--no-sessions") ;;
     --skip-verify) SKIP_VERIFY=1 ;;
     --help|-h)
       cat <<'EOF'
-Uso: bash ini-vps-eco.sh [--all | --only-vpn | --only-apps | --skip-vpn] [--no-sessions] [--skip-verify]
+Uso: bash ini-vps-eco.sh [--all | --only-vpn | --only-apps | --pos-2apps | --skip-vpn] [--ip <IP>] [--no-sessions] [--skip-verify]
   --all         Todo completo (Apps POS + v2ray/x-ui + qwen)
   --only-vpn    Solo VPN (deja x-ui/v2ray con usuario actual corriendo)
   --only-apps   Solo Apps POS (tenampa, jmbar, tenampa-club)
+  --pos-2apps   Solo 2 Apps POS producción (bar50 + jmbar, Nginx directo, sin club/VPN)
   --skip-vpn    Todo excepto x-ui/v2ray/stunnel/ws-epro
+  --ip <IP>     IP pública destino (usado con --pos-2apps para Cloudflare)
   --no-sessions Omite sesiones agy/qwen de GitHub Release
   --skip-verify Omite verify-vps-restore.sh al final
 EOF
       exit 0
       ;;
   esac
+  shift
 done
 
 log()  { echo "[ini-vps-eco] $*"; }
@@ -183,14 +193,16 @@ choose_mode() {
   echo "  1) Todo completo (Apps + v2ray/x-ui + qwen)"
   echo "  2) Solo VPN (dejar x-ui/v2ray con usuario actual corriendo)"
   echo "  3) Solo Apps POS (tenampa, jmbar, tenampa-club)"
+  echo "  4) Solo 2 Apps POS (bar50 + jmbar, Nginx directo, sin club/VPN)"
   echo ""
-  ask_tty "Opción [1/2/3] (default 1): " choice
+  ask_tty "Opción [1/2/3/4] (default 1): " choice
   choice="${choice:-1}"
   case "$choice" in
     1) MODE_FLAG="--all" ;;
     2) MODE_FLAG="--only-vpn" ;;
     3) MODE_FLAG="--only-apps" ;;
-    *) die "Opción inválida: $choice (usa 1, 2 o 3)" ;;
+    4) MODE_FLAG="--pos-2apps" ;;
+    *) die "Opción inválida: $choice (usa 1, 2, 3 o 4)" ;;
   esac
 }
 
@@ -214,20 +226,34 @@ main() {
   auth_github
   clone_or_update
 
-  if [ ! -f "$VPS_DIR/restore-vps.sh" ]; then
-    die "No se encontró $VPS_DIR/restore-vps.sh."
-  fi
-
-  log "Ejecutando restore-vps.sh ${MODE_FLAG} --no-verify ${EXTRA_ARGS[*]:-}..."
-  if [ -r /dev/tty ]; then
-    bash "$VPS_DIR/restore-vps.sh" "$MODE_FLAG" --no-verify "${EXTRA_ARGS[@]}" </dev/tty
+  if [ "$MODE_FLAG" = "--pos-2apps" ]; then
+    if [ ! -f "$VPS_DIR/deploy-pos-2apps.sh" ]; then
+      die "No se encontró $VPS_DIR/deploy-pos-2apps.sh."
+    fi
+    local pos_args=(--repo-dir "$VPS_DIR")
+    [ -n "$NEW_IP" ] && pos_args+=(--ip "$NEW_IP")
+    log "Ejecutando deploy-pos-2apps.sh ${pos_args[*]}..."
+    if [ -r /dev/tty ]; then
+      bash "$VPS_DIR/deploy-pos-2apps.sh" "${pos_args[@]}" </dev/tty
+    else
+      bash "$VPS_DIR/deploy-pos-2apps.sh" "${pos_args[@]}"
+    fi
   else
-    bash "$VPS_DIR/restore-vps.sh" "$MODE_FLAG" --no-verify "${EXTRA_ARGS[@]}"
-  fi
+    if [ ! -f "$VPS_DIR/restore-vps.sh" ]; then
+      die "No se encontró $VPS_DIR/restore-vps.sh."
+    fi
 
-  if [ "$SKIP_VERIFY" -eq 0 ] && [ -f "$VPS_DIR/verify-vps-restore.sh" ]; then
-    log "Ejecutando verificación post-restore (verify-vps-restore.sh ${MODE_FLAG})..."
-    bash "$VPS_DIR/verify-vps-restore.sh" "$MODE_FLAG" || warn "La verificación reportó advertencias/errores; revisa arriba."
+    log "Ejecutando restore-vps.sh ${MODE_FLAG} --no-verify ${EXTRA_ARGS[*]:-}..."
+    if [ -r /dev/tty ]; then
+      bash "$VPS_DIR/restore-vps.sh" "$MODE_FLAG" --no-verify "${EXTRA_ARGS[@]}" </dev/tty
+    else
+      bash "$VPS_DIR/restore-vps.sh" "$MODE_FLAG" --no-verify "${EXTRA_ARGS[@]}"
+    fi
+
+    if [ "$SKIP_VERIFY" -eq 0 ] && [ -f "$VPS_DIR/verify-vps-restore.sh" ]; then
+      log "Ejecutando verificación post-restore (verify-vps-restore.sh ${MODE_FLAG})..."
+      bash "$VPS_DIR/verify-vps-restore.sh" "$MODE_FLAG" || warn "La verificación reportó advertencias/errores; revisa arriba."
+    fi
   fi
 
   log "Proceso ini-vps-eco (${MODE_FLAG}) finalizado."
