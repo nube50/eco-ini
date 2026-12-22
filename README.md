@@ -22,9 +22,13 @@ Menú interactivo (o flags `--all`, `--only-vpn`, `--only-apps`, `--pos-2apps`, 
 1. **Todo completo** (`--all`): Apps POS + `v2ray/x-ui` + NPM + `stunnel`/`ws-epro`/`dropbear` + `qwen-cultura`.
 2. **Solo VPN** (`--only-vpn`): restaura rápido `x-ui/v2ray` con `x-ui.db` y usuario VPN actual intacto corriendo + NPM + `stunnel@8080/8443` + `ws-epro` + `dropbear`.
 3. **Solo Apps POS** (`--only-apps`): `tenampa`, `jmbar`, `tenampa-club`, NPM, `loyalty.sqlite` y `qwen-cultura` sin tocar `x-ui`.
-4. **Solo 2 Apps POS** (`--pos-2apps`): despliega únicamente `bar50` (`tenampa`) y `jmbar` con Nginx directo (sin `tenampa-club` ni VPN). Ejemplo directo:
+4. **Solo 2 Apps POS** (`--pos-2apps`): despliega únicamente `bar50` (`tenampa`) y `jmbar` en VPS (Nginx directo) o en **GitHub Codespaces** (emergencia con túnel Cloudflare):
    ```bash
-   curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash -s -- --pos-2apps
+   # En Codespace con túnel rápido trycloudflare.com:
+   curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash -s -- --pos-2apps --cf-quick-tunnel
+
+   # En Codespace con túnel oficial Cloudflare (dominios propios):
+   curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash -s -- --pos-2apps --cf-tunnel-token "<TOKEN>"
    ```
 
 > **Seguridad:** Este repositorio es público y no contiene credenciales, tokens, IPs ni perfiles privados.

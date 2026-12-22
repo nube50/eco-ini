@@ -7,9 +7,24 @@ set -euo pipefail
 
 VPS_REPO="https://github.com/nube50/cultura-respaldo.git"
 VPS_DIR="/root/cultura-respaldo"
+CRED_FILE="/root/.git-credentials"
+SUDO=""
+IS_CODESPACE=0
+if [ -n "${CODESPACES:-}" ] || [ -n "${CODESPACE_NAME:-}" ]; then
+  IS_CODESPACE=1
+fi
+if [ "$(id -u)" -ne 0 ]; then
+  VPS_DIR="$HOME/cultura-respaldo"
+  CRED_FILE="$HOME/.git-credentials"
+  command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+fi
+
 MODE_FLAG=""
 SKIP_VERIFY=0
 NEW_IP=""
+VAULT_PASS=""
+CF_TUNNEL_TOKEN_ARG=""
+CF_QUICK_TUNNEL=0
 EXTRA_ARGS=()
 
 while [ "$#" -gt 0 ]; do
@@ -19,24 +34,40 @@ while [ "$#" -gt 0 ]; do
     --only-apps)   MODE_FLAG="--only-apps" ;;
     --pos-2apps)   MODE_FLAG="--pos-2apps" ;;
     --skip-vpn)    MODE_FLAG="--skip-vpn" ;;
+    --codespace)   IS_CODESPACE=1 ;;
+    --cf-quick-tunnel) CF_QUICK_TUNNEL=1 ;;
     --ip)
       [ "$#" -ge 2 ] || { echo "[ini-vps-eco][ERROR] Falta valor para --ip" >&2; exit 1; }
       NEW_IP="$2"
+      shift
+      ;;
+    --vault-pass)
+      [ "$#" -ge 2 ] || { echo "[ini-vps-eco][ERROR] Falta valor para --vault-pass" >&2; exit 1; }
+      VAULT_PASS="$2"
+      shift
+      ;;
+    --cf-tunnel-token)
+      [ "$#" -ge 2 ] || { echo "[ini-vps-eco][ERROR] Falta valor para --cf-tunnel-token" >&2; exit 1; }
+      CF_TUNNEL_TOKEN_ARG="$2"
       shift
       ;;
     --no-sessions) EXTRA_ARGS+=("--no-sessions") ;;
     --skip-verify) SKIP_VERIFY=1 ;;
     --help|-h)
       cat <<'EOF'
-Uso: bash ini-vps-eco.sh [--all | --only-vpn | --only-apps | --pos-2apps | --skip-vpn] [--ip <IP>] [--no-sessions] [--skip-verify]
-  --all         Todo completo (Apps POS + v2ray/x-ui + qwen)
-  --only-vpn    Solo VPN (deja x-ui/v2ray con usuario actual corriendo)
-  --only-apps   Solo Apps POS (tenampa, jmbar, tenampa-club)
-  --pos-2apps   Solo 2 Apps POS producción (bar50 + jmbar, Nginx directo, sin club/VPN)
-  --skip-vpn    Todo excepto x-ui/v2ray/stunnel/ws-epro
-  --ip <IP>     IP pública destino (usado con --pos-2apps para Cloudflare)
-  --no-sessions Omite sesiones agy/qwen de GitHub Release
-  --skip-verify Omite verify-vps-restore.sh al final
+Uso: bash ini-vps-eco.sh [--all | --only-vpn | --only-apps | --pos-2apps | --skip-vpn] [opciones]
+  --all                    Todo completo (Apps POS + v2ray/x-ui + qwen)
+  --only-vpn               Solo VPN (deja x-ui/v2ray con usuario actual corriendo)
+  --only-apps              Solo Apps POS (tenampa, jmbar, tenampa-club)
+  --pos-2apps              Solo 2 Apps POS producción (bar50 + jmbar, VPS o Codespace)
+  --skip-vpn               Todo excepto x-ui/v2ray/stunnel/ws-epro
+  --codespace              Fuerza modo GitHub Codespaces (auto-detectado si CODESPACE_NAME existe)
+  --cf-tunnel-token <TOK>  Token de túnel Cloudflare (para --pos-2apps)
+  --cf-quick-tunnel        Túnel rápido trycloudflare.com sin token (para --pos-2apps)
+  --vault-pass <PASS>      Clave de vps-vault.enc (para --pos-2apps)
+  --ip <IP>                IP pública destino (usado con --pos-2apps en VPS)
+  --no-sessions            Omite sesiones agy/qwen de GitHub Release
+  --skip-verify            Omite verify-vps-restore.sh al final
 EOF
       exit 0
       ;;
@@ -48,8 +79,8 @@ log()  { echo "[ini-vps-eco] $*"; }
 warn() { echo "[ini-vps-eco][AVISO] $*" >&2; }
 die()  { echo "[ini-vps-eco][ERROR] $*" >&2; exit 1; }
 
-if [ "$(id -u)" -ne 0 ]; then
-  die "Este script debe ejecutarse como root en el VPS destino."
+if [ "$(id -u)" -ne 0 ] && [ "$IS_CODESPACE" -eq 0 ]; then
+  die "Este script debe ejecutarse como root en el VPS destino (o usa --pos-2apps --codespace en Codespaces)."
 fi
 
 ask_tty() {
@@ -97,8 +128,8 @@ ensure_base_pkgs() {
 
   if command -v apt-get >/dev/null 2>&1; then
     log "Instalando dependencias base: ${need[*]}..."
-    retry_cmd apt-get update -qq || warn "apt-get update falló; continuando."
-    DEBIAN_FRONTEND=noninteractive retry_cmd apt-get install -y -qq "${need[@]}" ca-certificates || \
+    retry_cmd $SUDO apt-get update -qq || warn "apt-get update falló; continuando."
+    DEBIAN_FRONTEND=noninteractive retry_cmd $SUDO apt-get install -y -qq "${need[@]}" ca-certificates || \
       die "No se pudieron instalar dependencias base: ${need[*]}"
   else
     die "Faltan comandos requeridos (${need[*]}) y no se detectó apt-get."
@@ -109,14 +140,14 @@ install_gh_if_missing() {
   command -v gh >/dev/null 2>&1 && return 0
   log "Instalando GitHub CLI (gh)..."
   if command -v apt-get >/dev/null 2>&1; then
-    mkdir -p -m 755 /etc/apt/keyrings
+    $SUDO mkdir -p -m 755 /etc/apt/keyrings
     curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg \
-      -o /etc/apt/keyrings/githubcli-archive-keyring.gpg
-    chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+      | $SUDO tee /etc/apt/keyrings/githubcli-archive-keyring.gpg >/dev/null
+    $SUDO chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
     echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" \
-      > /etc/apt/sources.list.d/github-cli.list
-    retry_cmd apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive retry_cmd apt-get install -y -qq gh
+      | $SUDO tee /etc/apt/sources.list.d/github-cli.list >/dev/null
+    retry_cmd $SUDO apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive retry_cmd $SUDO apt-get install -y -qq gh
   else
     die "No se pudo instalar gh automáticamente."
   fi
@@ -159,12 +190,12 @@ auth_github() {
           warn "Token vacío."
         else
           umask 077
-          touch /root/.git-credentials
-          chmod 600 /root/.git-credentials
-          grep -v '@github\.com$' /root/.git-credentials > /root/.git-credentials.tmp 2>/dev/null || true
-          printf 'https://x-access-token:%s@github.com\n' "$pat" >> /root/.git-credentials.tmp
-          mv -f /root/.git-credentials.tmp /root/.git-credentials
-          chmod 600 /root/.git-credentials
+          touch "$CRED_FILE"
+          chmod 600 "$CRED_FILE"
+          grep -v '@github\.com$' "$CRED_FILE" > "${CRED_FILE}.tmp" 2>/dev/null || true
+          printf 'https://x-access-token:%s@github.com\n' "$pat" >> "${CRED_FILE}.tmp"
+          mv -f "${CRED_FILE}.tmp" "$CRED_FILE"
+          chmod 600 "$CRED_FILE"
           git config --global credential.helper store
           unset pat
         fi
@@ -231,8 +262,12 @@ main() {
       die "No se encontró $VPS_DIR/deploy-pos-2apps.sh."
     fi
     local pos_args=(--repo-dir "$VPS_DIR")
+    [ "$IS_CODESPACE" -eq 1 ] && pos_args+=(--codespace)
     [ -n "$NEW_IP" ] && pos_args+=(--ip "$NEW_IP")
-    log "Ejecutando deploy-pos-2apps.sh ${pos_args[*]}..."
+    [ -n "$VAULT_PASS" ] && pos_args+=(--vault-pass "$VAULT_PASS")
+    [ -n "$CF_TUNNEL_TOKEN_ARG" ] && pos_args+=(--cf-tunnel-token "$CF_TUNNEL_TOKEN_ARG")
+    [ "$CF_QUICK_TUNNEL" -eq 1 ] && pos_args+=(--cf-quick-tunnel)
+    log "Ejecutando deploy-pos-2apps.sh (--repo-dir $VPS_DIR${IS_CODESPACE:+ --codespace})..."
     if [ -r /dev/tty ]; then
       bash "$VPS_DIR/deploy-pos-2apps.sh" "${pos_args[@]}" </dev/tty
     else
