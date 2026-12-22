@@ -8,7 +8,6 @@ Bootstrap público ligero (cero secretos) para iniciar la restauración del ecos
 curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/install.sh | bash
 ```
 
-Opciones del menú (compatible con `curl | bash` leyendo desde `/dev/tty`):
 1. **Solo Red/Disco (2 min):** clona `nube50/disco-ecosistema` en `/sdcard/DISCO-ECOSISTEMA` y ejecuta `bash rescate-red.sh`.
 2. **Ecosistema completo:** clona `nube50/core-agy-tel` en `~/core-agy-tel` y ejecuta `bash restore.sh --all`.
 3. **Ambos:** restaura Red/Disco y luego el ecosistema completo.
@@ -19,9 +18,9 @@ Opciones del menú (compatible con `curl | bash` leyendo desde `/dev/tty`):
 curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash
 ```
 
-1. Instala dependencias mínimas (`git`, `curl`, `openssl`, `tar`, `gzip`, `zstd`, `jq`).
-2. Autentica GitHub (`gh auth login` o PAT en `/root/.git-credentials`).
-3. Clona `nube50/cultura-respaldo` en `/root/cultura-respaldo`.
-4. Ejecuta `restore-vps.sh` + `verify-vps-restore.sh` (soporta `--no-sessions` y `--skip-verify`).
+Menú interactivo (o flags `--all`, `--only-vpn`, `--only-apps`, `--skip-vpn`, `--no-sessions`, `--skip-verify`):
+1. **Todo completo** (`--all`): Apps POS + `v2ray/x-ui` + NPM + `stunnel`/`ws-epro`/`dropbear` + `qwen-cultura`.
+2. **Solo VPN** (`--only-vpn`): restaura rápido `x-ui/v2ray` con `x-ui.db` y usuario VPN actual intacto corriendo + NPM + `stunnel@8080/8443` + `ws-epro` + `dropbear`.
+3. **Solo Apps POS** (`--only-apps`): `tenampa`, `jmbar`, `tenampa-club`, NPM, `loyalty.sqlite` y `qwen-cultura` sin tocar `x-ui`.
 
 > **Seguridad:** Este repositorio es público y no contiene credenciales, tokens, IPs ni perfiles privados.

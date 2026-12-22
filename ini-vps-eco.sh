@@ -1,21 +1,34 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# ini-vps-eco.sh — Bootstrap público para restaurar VPS cultura (cero secretos)
+# ini-vps-eco.sh — Bootstrap público configurable para VPS cultura (cero secretos)
 # Uso: curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/ini-vps-eco.sh | bash
 # ==============================================================================
 set -euo pipefail
 
 VPS_REPO="https://github.com/nube50/cultura-respaldo.git"
 VPS_DIR="/root/cultura-respaldo"
+MODE_FLAG=""
 SKIP_VERIFY=0
-RESTORE_ARGS=()
+EXTRA_ARGS=()
 
 for arg in "$@"; do
   case "$arg" in
-    --no-sessions) RESTORE_ARGS+=("--no-sessions") ;;
+    --all)         MODE_FLAG="--all" ;;
+    --only-vpn)    MODE_FLAG="--only-vpn" ;;
+    --only-apps)   MODE_FLAG="--only-apps" ;;
+    --skip-vpn)    MODE_FLAG="--skip-vpn" ;;
+    --no-sessions) EXTRA_ARGS+=("--no-sessions") ;;
     --skip-verify) SKIP_VERIFY=1 ;;
     --help|-h)
-      echo "Uso: bash ini-vps-eco.sh [--no-sessions] [--skip-verify]"
+      cat <<'EOF'
+Uso: bash ini-vps-eco.sh [--all | --only-vpn | --only-apps | --skip-vpn] [--no-sessions] [--skip-verify]
+  --all         Todo completo (Apps POS + v2ray/x-ui + qwen)
+  --only-vpn    Solo VPN (deja x-ui/v2ray con usuario actual corriendo)
+  --only-apps   Solo Apps POS (tenampa, jmbar, tenampa-club)
+  --skip-vpn    Todo excepto x-ui/v2ray/stunnel/ws-epro
+  --no-sessions Omite sesiones agy/qwen de GitHub Release
+  --skip-verify Omite verify-vps-restore.sh al final
+EOF
       exit 0
       ;;
   esac
@@ -162,6 +175,25 @@ auth_github() {
   die "No se pudo autenticar en GitHub tras 3 intentos."
 }
 
+choose_mode() {
+  [ -n "$MODE_FLAG" ] && return 0
+  local choice=""
+  echo ""
+  echo "Selecciona el modo de restauración para el VPS cultura:"
+  echo "  1) Todo completo (Apps + v2ray/x-ui + qwen)"
+  echo "  2) Solo VPN (dejar x-ui/v2ray con usuario actual corriendo)"
+  echo "  3) Solo Apps POS (tenampa, jmbar, tenampa-club)"
+  echo ""
+  ask_tty "Opción [1/2/3] (default 1): " choice
+  choice="${choice:-1}"
+  case "$choice" in
+    1) MODE_FLAG="--all" ;;
+    2) MODE_FLAG="--only-vpn" ;;
+    3) MODE_FLAG="--only-apps" ;;
+    *) die "Opción inválida: $choice (usa 1, 2 o 3)" ;;
+  esac
+}
+
 clone_or_update() {
   if [ -d "$VPS_DIR/.git" ]; then
     log "Actualizando repo existente en $VPS_DIR..."
@@ -177,6 +209,7 @@ main() {
   echo "=============================================="
   echo "  ini-vps-eco — Restauración VPS cultura"
   echo "=============================================="
+  choose_mode
   ensure_base_pkgs
   auth_github
   clone_or_update
@@ -185,19 +218,19 @@ main() {
     die "No se encontró $VPS_DIR/restore-vps.sh."
   fi
 
-  log "Ejecutando restore-vps.sh ${RESTORE_ARGS[*]:-}..."
+  log "Ejecutando restore-vps.sh ${MODE_FLAG} --no-verify ${EXTRA_ARGS[*]:-}..."
   if [ -r /dev/tty ]; then
-    bash "$VPS_DIR/restore-vps.sh" "${RESTORE_ARGS[@]}" </dev/tty
+    bash "$VPS_DIR/restore-vps.sh" "$MODE_FLAG" --no-verify "${EXTRA_ARGS[@]}" </dev/tty
   else
-    bash "$VPS_DIR/restore-vps.sh" "${RESTORE_ARGS[@]}"
+    bash "$VPS_DIR/restore-vps.sh" "$MODE_FLAG" --no-verify "${EXTRA_ARGS[@]}"
   fi
 
   if [ "$SKIP_VERIFY" -eq 0 ] && [ -f "$VPS_DIR/verify-vps-restore.sh" ]; then
-    log "Ejecutando verificación post-restore (verify-vps-restore.sh)..."
-    bash "$VPS_DIR/verify-vps-restore.sh" || warn "La verificación reportó advertencias/errores; revisa arriba."
+    log "Ejecutando verificación post-restore (verify-vps-restore.sh ${MODE_FLAG})..."
+    bash "$VPS_DIR/verify-vps-restore.sh" "$MODE_FLAG" || warn "La verificación reportó advertencias/errores; revisa arriba."
   fi
 
-  log "Proceso ini-vps-eco finalizado."
+  log "Proceso ini-vps-eco (${MODE_FLAG}) finalizado."
 }
 
 main "$@"
