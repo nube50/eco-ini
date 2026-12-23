@@ -182,7 +182,11 @@ auth_github() {
     case "$choice" in
       a|A|1)
         install_gh_if_missing
-        gh auth login -p https -w && gh auth setup-git >/dev/null 2>&1 || true
+        if [ -r /dev/tty ]; then
+          gh auth login -p https -w </dev/tty && gh auth setup-git >/dev/null 2>&1 || true
+        else
+          gh auth login -p https -w && gh auth setup-git >/dev/null 2>&1 || true
+        fi
         ;;
       b|B|2)
         ask_tty "Pega tu GitHub PAT (oculto): " pat 1

@@ -1,0 +1,9 @@
+# Backups locales (Regla 9)
+.backups/
+**/.backups/
+*.bak
+*.bak.*
+
+# Temporales / OS
+*.tmp
+.DS_Store

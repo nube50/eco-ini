@@ -8,7 +8,11 @@ set -euo pipefail
 DISCO_REPO="https://github.com/nube50/disco-ecosistema.git"
 CORE_REPO="https://github.com/nube50/core-agy-tel.git"
 DISCO_DIR="/sdcard/DISCO-ECOSISTEMA"
-CORE_DIR="$HOME/core-agy-tel"
+if [ -d "/data/data/com.termux/files/home" ]; then
+  CORE_DIR="/data/data/com.termux/files/home/core-agy-tel"
+else
+  CORE_DIR="$HOME/core-agy-tel"
+fi
 ACTION=""
 
 for arg in "$@"; do
@@ -124,7 +128,11 @@ auth_github() {
           fi
         fi
         if command -v gh >/dev/null 2>&1; then
-          gh auth login -p https -w && gh auth setup-git >/dev/null 2>&1 || true
+          if [ -r /dev/tty ]; then
+            gh auth login -p https -w </dev/tty && gh auth setup-git >/dev/null 2>&1 || true
+          else
+            gh auth login -p https -w && gh auth setup-git >/dev/null 2>&1 || true
+          fi
         fi
         ;;
       b|B|2)
@@ -176,9 +184,22 @@ ensure_storage() {
   fi
 }
 
+ensure_safe_dir() {
+  local dir="$1" d
+  local -a dirs=("$dir")
+  if [ "$dir" = "/sdcard/DISCO-ECOSISTEMA" ]; then
+    dirs+=("/mnt/sdcard/DISCO-ECOSISTEMA" "/storage/emulated/0/DISCO-ECOSISTEMA")
+  fi
+  for d in "${dirs[@]}"; do
+    if ! git config --global --get-all safe.directory 2>/dev/null | grep -Fxq "$d"; then
+      git config --global --add safe.directory "$d" 2>/dev/null || true
+    fi
+  done
+}
+
 clone_or_update() {
   local url="$1" dest="$2"
-  git config --global --add safe.directory "$dest" 2>/dev/null || true
+  ensure_safe_dir "$dest"
   if [ -d "$dest/.git" ]; then
     log "Actualizando repo existente en $dest..."
     retry_cmd git -C "$dest" pull --rebase || warn "pull falló en $dest; usando copia local."
@@ -203,7 +224,11 @@ run_only_red() {
   clone_or_update "$DISCO_REPO" "$DISCO_DIR"
   if [ -f "$DISCO_DIR/rescate-red.sh" ]; then
     log "Ejecutando rescate-red.sh..."
-    bash "$DISCO_DIR/rescate-red.sh"
+    if [ -r /dev/tty ]; then
+      bash "$DISCO_DIR/rescate-red.sh" </dev/tty
+    else
+      bash "$DISCO_DIR/rescate-red.sh"
+    fi
   else
     warn "No se encontró $DISCO_DIR/rescate-red.sh"
   fi
@@ -213,7 +238,11 @@ run_only_core() {
   clone_or_update "$CORE_REPO" "$CORE_DIR"
   if [ -f "$CORE_DIR/restore.sh" ]; then
     log "Ejecutando restore.sh --all..."
-    bash "$CORE_DIR/restore.sh" --all
+    if [ -r /dev/tty ]; then
+      bash "$CORE_DIR/restore.sh" --all </dev/tty
+    else
+      bash "$CORE_DIR/restore.sh" --all
+    fi
   else
     die "No se encontró $CORE_DIR/restore.sh"
   fi
