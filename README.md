@@ -2,6 +2,13 @@
 
 Bootstrap público ligero (cero secretos) para iniciar la restauración del ecosistema desde cero.
 
+## Para Agentes CLI (Inicio desde celular formateado)
+
+Si el usuario te pide restaurar su ecosistema desde cero:
+1. Lee **`AGENT-RESTORE-PLAYBOOK.md`** completo en este mismo repositorio antes de ejecutar nada.
+2. **Red primero (Capa 0):** ejecuta `bash install.sh --only-red` (clona `nube50/disco-ecosistema`, descifra `red/red.enc` con `redconfig-global.json` + perfiles y descarga `SimbaBox-2.2.2-670-arm64-v8a.apk` en `/sdcard/DISCO-ECOSISTEMA/red/`).
+3. Entrega al usuario el APK y `redconfig-global.json` (usa `termux-open` si está disponible), espera a que conecte SimbaBox, valida `:2080` (`204`), IP del VPS y `:9090`, y luego continúa con `agy-network keepalive` y el resto del Playbook V3.
+
 ## Teléfono (Termux Android)
 
 ```bash
