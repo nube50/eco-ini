@@ -66,10 +66,10 @@ Registra cada sub-paso completado antes de avanzar para retomar al instante si A
 
 Desde Termux puro (o con agente mínimo):
 ```bash
-# Opción rápida recomendada (solo Red/Disco)
-curl -sL https://raw.githubusercontent.com/nube50/eco-ini/main/install.sh | bash -s -- --only-red
+# Opción rápida recomendada vía portal seguro (solo Red/Disco)
+curl -sL https://ini.culturaagentica.com/install.sh | bash -s -- --only-red
 ```
-*(O manualmente: copiar/instalar `SimbaBox-2.2.2-670-arm64-v8a.apk` e importar `redconfig-global.json` con el switch **"The JSON set is outbound" APAGADO**).*
+*(También disponible directo vía `raw.githubusercontent.com/nube50/eco-ini/main/install.sh`, o manualmente copiando `SimbaBox-2.2.2-670-arm64-v8a.apk` e importando `redconfig-global.json` con el switch **"The JSON set is outbound" APAGADO**).*
 
 **Validación obligatoria de Capa 0:**
 ```bash
